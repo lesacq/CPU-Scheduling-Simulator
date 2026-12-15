@@ -2,6 +2,7 @@
 from collections import deque
 from algorithms.context_switch import add_context_switch
 
+
 def schedule(processes, **kwargs):
     """
     Preemptive Multilevel Feedback Queue (MLFQ) CPU scheduler.
@@ -19,11 +20,15 @@ def schedule(processes, **kwargs):
     aging_threshold = kwargs.get("aging_threshold", 10)
 
     # Validate configuration.
-    if not quantums or any(
-        not isinstance(q, (int, float)) or q <= 0
-        for q in quantums
+    # Accept only positive integers (reject floats and Booleans).
+    if (
+        not isinstance(quantums, (list, tuple))
+        or not quantums
+        or any(type(q) is not int or q <= 0 for q in quantums)
     ):
-        raise ValueError("All queue quantums must be positive.")
+        raise ValueError(
+            "All queue quantums must be positive integers."
+        )
 
     if context_cost < 0:
         raise ValueError("Context-switch cost cannot be negative.")
