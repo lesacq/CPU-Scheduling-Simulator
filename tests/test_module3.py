@@ -169,3 +169,20 @@ def test_selected_process_keeps_turn_during_context_switch():
     # Therefore, P2 must execute first.
     assert executions[1]["pid"] == "P2"
     assert executions[1]["start"] == 3
+
+
+def test_mlfq_rejects_invalid_quantums():
+    processes = [
+        {"pid": "P1", "arrival_time": 0, "burst_time": 5, "priority": 1}
+    ]
+
+    invalid_quantums = [
+        [2.5, 4, 8],  # Float
+        [0, 4, 8],    # Zero
+        [-1, 4, 8],   # Negative number
+        [True, 4, 8], # Boolean
+    ]
+
+    for quantums in invalid_quantums:
+        with pytest.raises(ValueError):
+            schedule(processes, quantums=quantums)
