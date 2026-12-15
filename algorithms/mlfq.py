@@ -1,6 +1,6 @@
 
 from collections import deque
-
+from algorithms.context_switch import add_context_switch
 
 def schedule(processes, **kwargs):
     """
@@ -182,41 +182,32 @@ def schedule(processes, **kwargs):
 
                 break
 
-            candidate = queues[level][0]
+            # Reserve the selected process before switching.
+            # It keeps its dispatch turn even if new processes arrive
+            # during the context-switch overhead.
+            candidate = queues[level].popleft()
 
-            # Charge context-switch cost when moving from one
-            # process to a different process.
             if (
                 previous_pid is not None
                 and previous_pid != candidate["pid"]
                 and context_cost > 0
             ):
-                switch_start = current_time
-
-                current_time += context_cost
-
-                # Account for arrivals and aging during the switch.
-                add_arrivals()
-                apply_aging()
-
-                # Re-select the highest-priority ready process.
-                level = highest_queue()
-                candidate = queues[level][0]
-
-                timeline.append({
-                    "pid": None,
-                    "start": switch_start,
-                    "end": current_time,
-                    "event": "context_switch",
-                    "from_pid": previous_pid,
-                    "to_pid": candidate["pid"]
-                })
+                current_time = add_context_switch(
+                    timeline,
+                    previous_pid,
+                    candidate["pid"],
+                    current_time,
+                    context_cost
+                )
 
                 context_switches += 1
 
-            # Remove the selected process from its ready queue.
-            level = highest_queue()
-            running_process = queues[level].popleft()
+                # Add arrivals and apply aging after the switch.
+                # The already-selected candidate remains reserved.
+                add_arrivals()
+                apply_aging()
+
+            running_process = candidate
 
             if running_process["first_execution"] is None:
                 running_process["first_execution"] = current_time

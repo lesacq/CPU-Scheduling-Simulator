@@ -146,3 +146,26 @@ def test_mlfq_duplicate_process_ids():
 
     with pytest.raises(ValueError):
         schedule(processes)
+
+
+def test_selected_process_keeps_turn_during_context_switch():
+    processes = [
+        {"pid": "P1", "arrival_time": 0, "burst_time": 1, "priority": 1},
+        {"pid": "P2", "arrival_time": 0, "burst_time": 1, "priority": 1},
+        {"pid": "P3", "arrival_time": 2, "burst_time": 1, "priority": 1},
+    ]
+
+    result = schedule(
+        processes,
+        context_switch_cost=2
+    )
+
+    executions = [
+        event for event in result["timeline"]
+        if event["event"] == "execution"
+    ]
+
+    # P2 was selected before P3 arrived during the switch.
+    # Therefore, P2 must execute first.
+    assert executions[1]["pid"] == "P2"
+    assert executions[1]["start"] == 3
