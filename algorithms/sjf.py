@@ -2,7 +2,61 @@
 def sjf(processes):
     """
     Shortest Job First (Non-preemptive) CPU Scheduling.
+
+    Each process must contain:
+    pid, arrival_time, burst_time.
     """
+
+    # ==========================================
+    # INPUT VALIDATION
+    # ==========================================
+
+    if not isinstance(processes, list):
+        raise ValueError("Processes must be provided as a list.")
+
+    seen_pids = set()
+
+    for process in processes:
+
+        if not isinstance(process, dict):
+            raise ValueError("Each process must be a dictionary.")
+
+        required_fields = ("pid", "arrival_time", "burst_time")
+
+        if not all(key in process for key in required_fields):
+            raise ValueError(
+                "Each process must have pid, arrival_time and burst_time."
+            )
+
+        if not isinstance(process["pid"], str) or not process["pid"].strip():
+            raise ValueError("Process ID must be a non-empty string.")
+
+        if process["pid"] in seen_pids:
+            raise ValueError("Process IDs must be unique.")
+
+        seen_pids.add(process["pid"])
+
+        if (
+            not isinstance(process["arrival_time"], int)
+            or isinstance(process["arrival_time"], bool)
+        ):
+            raise ValueError("Arrival time must be an integer.")
+
+        if (
+            not isinstance(process["burst_time"], int)
+            or isinstance(process["burst_time"], bool)
+        ):
+            raise ValueError("Burst time must be an integer.")
+
+        if process["arrival_time"] < 0:
+            raise ValueError("Arrival time cannot be negative.")
+
+        if process["burst_time"] <= 0:
+            raise ValueError("Burst time must be greater than zero.")
+
+    # ==========================================
+    # SJF SCHEDULING ALGORITHM
+    # ==========================================
 
     remaining = [p.copy() for p in processes]
     current_time = 0
@@ -10,6 +64,7 @@ def sjf(processes):
     gantt_chart = []
 
     while remaining:
+
         available = [
             p for p in remaining
             if p["arrival_time"] <= current_time
