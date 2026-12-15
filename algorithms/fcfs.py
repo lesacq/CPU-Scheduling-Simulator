@@ -7,6 +7,41 @@ def fcfs(processes):
     pid, arrival_time, burst_time.
     """
 
+    # Validate process input
+    if not isinstance(processes, list):
+        raise ValueError("Processes must be provided as a list.")
+
+    seen_pids = set()
+
+    for process in processes:
+        if not isinstance(process, dict):
+            raise ValueError("Each process must be a dictionary.")
+
+        if not all(key in process for key in ("pid", "arrival_time", "burst_time")):
+            raise ValueError(
+                "Each process must have pid, arrival_time and burst_time."
+            )
+
+        if not isinstance(process["pid"], str) or not process["pid"].strip():
+            raise ValueError("Process ID must be a non-empty string.")
+
+        if process["pid"] in seen_pids:
+            raise ValueError("Process IDs must be unique.")
+
+        seen_pids.add(process["pid"])
+
+        if not isinstance(process["arrival_time"], int) or isinstance(process["arrival_time"], bool):
+            raise ValueError("Arrival time must be an integer.")
+
+        if not isinstance(process["burst_time"], int) or isinstance(process["burst_time"], bool):
+            raise ValueError("Burst time must be an integer.")
+
+        if process["arrival_time"] < 0:
+            raise ValueError("Arrival time cannot be negative.")
+
+        if process["burst_time"] <= 0:
+            raise ValueError("Burst time must be greater than zero.")
+
     # Sort processes by arrival time
     ordered_processes = sorted(
         processes,
