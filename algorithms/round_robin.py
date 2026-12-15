@@ -1,15 +1,10 @@
 
 from collections import deque
-import math
 
 
-def _is_valid_number(value):
-    """Check that a value is a finite integer or float, excluding bool."""
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-    )
+def _is_valid_integer(value):
+    """Check that a value is an integer, excluding booleans."""
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def round_robin(processes, time_quantum):
@@ -18,7 +13,7 @@ def round_robin(processes, time_quantum):
 
     Args:
         processes: List of process dictionaries.
-        time_quantum: Maximum CPU time allocated per turn.
+        time_quantum: Positive integer time allocated per turn.
 
     Returns:
         Dictionary containing scheduling results.
@@ -29,8 +24,8 @@ def round_robin(processes, time_quantum):
         raise ValueError("Process list must be a non-empty list.")
 
     # 2. Validate the time quantum
-    if not _is_valid_number(time_quantum) or time_quantum <= 0:
-        raise ValueError("Time quantum must be a positive finite number.")
+    if not _is_valid_integer(time_quantum) or time_quantum <= 0:
+        raise ValueError("Time quantum must be a positive integer.")
 
     # 3. Prepare independent process records
     process_list = []
@@ -61,15 +56,15 @@ def round_robin(processes, time_quantum):
         process_ids.add(pid)
 
         # Validate arrival time
-        if not _is_valid_number(arrival_time) or arrival_time < 0:
+        if not _is_valid_integer(arrival_time) or arrival_time < 0:
             raise ValueError(
-                f"Arrival time for {pid} must be a non-negative finite number."
+                f"Arrival time for {pid} must be a non-negative integer."
             )
 
         # Validate burst time
-        if not _is_valid_number(burst_time) or burst_time <= 0:
+        if not _is_valid_integer(burst_time) or burst_time <= 0:
             raise ValueError(
-                f"Burst time for {pid} must be a positive finite number."
+                f"Burst time for {pid} must be a positive integer."
             )
 
         # Copy the process to avoid modifying the original input
@@ -154,9 +149,7 @@ def round_robin(processes, time_quantum):
 
         # Check whether the process has completed
         if current_process["remaining_time"] == 0:
-
             current_process["completion_time"] = current_time
-
         else:
             ready_queue.append(current_process)
 

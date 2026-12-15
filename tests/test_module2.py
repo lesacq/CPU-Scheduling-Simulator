@@ -74,6 +74,31 @@ class TestRoundRobin(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     round_robin(processes, value)
 
+    def test_float_time_quantum_rejected(self):
+        processes = [
+            {"pid": "P1", "arrival_time": 0, "burst_time": 5}
+        ]
+
+        with self.assertRaises(ValueError):
+            round_robin(processes, 2.5)
+
+    def test_float_arrival_time_rejected(self):
+        processes = [
+            {"pid": "P1", "arrival_time": 1.5, "burst_time": 5}
+        ]
+
+        with self.assertRaises(ValueError):
+            round_robin(processes, 2)
+
+    def test_float_burst_time_rejected(self):
+        processes = [
+            {"pid": "P1", "arrival_time": 0, "burst_time": 4.5}
+        ]
+
+        with self.assertRaises(ValueError):
+            round_robin(processes, 2)
+
+
     def test_empty_process_list(self):
         with self.assertRaises(ValueError):
             round_robin([], 2)
