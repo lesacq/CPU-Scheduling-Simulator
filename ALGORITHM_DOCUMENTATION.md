@@ -447,7 +447,7 @@ This ensures consistent context-switch event formatting and behaviour across the
 
 # 7. UNIT TESTING
 
-Module 2 includes automated unit tests implemented using Python's built-in `unittest` framework.
+Module 2 includes automated unit tests written using Python's built-in `unittest` framework. The test cases are executed using `pytest`.
 
 The test file is:
 
@@ -455,7 +455,7 @@ The test file is:
 tests/test_module2.py
 ```
 
-The current test suite contains 33 test methods.
+The current test suite contains **33 test methods** covering Round Robin and Preemptive Priority Scheduling with Aging.
 
 ## 7.1 Round Robin Tests
 
@@ -503,22 +503,22 @@ The tests cover:
 Execute the following command from the project root directory:
 
 ```powershell
-python -m unittest tests.test_module2 -v
+python -m pytest tests/test_module2.py -v
 ```
+
+This command uses pytest to discover and execute the unittest-style test cases in the Module 2 test file. The `-v` option displays the individual test results.
 
 ## 7.4 Test Results
 
-The latest Module 2 test run completed successfully.
+The latest verified Module 2 test result is:
 
 ```text
-Ran 33 tests
-
-OK
+33 passed
 ```
 
-All 33 Module 2 tests passed.
+All 33 test methods passed successfully.
 
----
+The reported total refers to test methods. Additional subtests within a test method are not counted as separate test methods.
 
 # 8. IMPLEMENTATION STATUS AND INTEGRATION
 
