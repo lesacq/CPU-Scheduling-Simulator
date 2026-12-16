@@ -14,6 +14,8 @@ Round Robin uses a fixed time quantum to share CPU resources fairly among proces
 
 Both algorithms follow the common interface established by the project team. They accept process information, simulate CPU execution, generate a Gantt chart, and calculate scheduling performance metrics.
 
+Both implementations also support context-switch overhead through the shared context-switch utility developed by Module 3.
+
 ---
 
 # 2. ROUND ROBIN SCHEDULING
@@ -32,34 +34,39 @@ This process continues until all processes have completed execution.
 
 The Round Robin implementation follows these steps:
 
-1. Receive the process list and the specified time quantum.
-2. Validate the input data.
+1. Receive the process list, time quantum, and optional context-switch cost.
+2. Validate the input data and scheduling parameters.
 3. Sort processes according to their arrival times.
 4. Place arrived processes into the ready queue.
 5. Select the process at the front of the queue.
-6. Allocate CPU time up to the specified time quantum or until the process completes.
-7. Add newly arrived processes to the ready queue.
-8. If the selected process is unfinished, move it to the back of the ready queue.
-9. Repeat until all processes have completed execution.
-10. Calculate the scheduling performance metrics and generate the final results.
+6. Apply context-switch overhead when required.
+7. Allocate CPU time up to the specified time quantum or until the process completes.
+8. Add newly arrived processes to the ready queue.
+9. If the selected process is unfinished, move it to the back of the ready queue.
+10. Repeat until all processes have completed execution.
+11. Calculate the scheduling performance metrics and generate the final results.
 
-When no process is available for execution, the CPU is marked as IDLE until the next process arrives.
+When no process is available for execution, the CPU is marked as `IDLE` until the next process arrives.
 
 ## 2.3 Function Definition
 
 ```python
-def round_robin(processes, time_quantum):
+def round_robin(processes, time_quantum, context_switch_cost=0):
 ```
 
 ### Parameters
 
-**Input Requirements:**
 - `processes`: A non-empty list of process dictionaries.
-- `time_quantum`: A positive integer.
+- `time_quantum`: A positive integer specifying the maximum CPU time allocated during each turn.
+- `context_switch_cost`: A non-negative integer specifying the time required to switch between different processes. It defaults to `0`.
+
+### Input Requirements
+
 - Each process must have a unique, non-empty process ID.
-- `arrival_time`: A non-negative integer.
-- `burst_time`: A positive integer.
-- Boolean and floating-point values are not accepted for time fields.
+- `arrival_time` must be a non-negative integer.
+- `burst_time` must be a positive integer.
+- Boolean and floating-point values are not accepted for integer time fields.
+- The context-switch cost must be a non-negative integer.
 
 ## 2.4 Example Input
 
@@ -70,23 +77,54 @@ processes = [
     {"pid": "P3", "arrival_time": 2, "burst_time": 1}
 ]
 
-result = round_robin(processes, 2)
+result = round_robin(
+    processes,
+    time_quantum=2,
+    context_switch_cost=1
+)
 ```
 
-In this example, each process can execute for a maximum of two time units during each turn.
+In this example, each process can execute for a maximum of two time units during each turn. A context-switch cost of one time unit is applied when the CPU changes from one process to another.
 
-## 2.5 Advantages
+## 2.5 Context-Switch Handling
+
+Round Robin uses the shared `add_context_switch()` utility from `algorithms/context_switch.py`.
+
+A context switch is recorded when the CPU changes from one process to a different process and the context-switch cost is greater than zero.
+
+The following situations do not incur context-switch overhead:
+
+- Initial process dispatch.
+- Dispatching a process after the CPU has been idle.
+- Continuing execution of the same process.
+- A context-switch cost of zero.
+
+Context-switch events are recorded in the Gantt chart using the agreed event structure:
+
+```python
+{
+    "pid": None,
+    "start": 1,
+    "end": 2,
+    "event": "context_switch"
+}
+```
+
+Processes that arrive during a context switch are added to the ready queue without replacing the process already selected for dispatch.
+
+## 2.6 Advantages
 
 - Provides fair CPU allocation among processes.
 - Prevents one process from monopolising the CPU.
 - Suitable for time-sharing and interactive systems.
 - Provides reasonable response times when the time quantum is appropriately selected.
 
-## 2.6 Disadvantages
+## 2.7 Disadvantages
 
 - A very small time quantum can cause frequent context switching.
 - A very large time quantum makes the algorithm behave more like First-Come, First-Served (FCFS).
 - Performance depends significantly on the selected time quantum.
+- Context-switch overhead can increase total execution time.
 
 ---
 
@@ -102,23 +140,24 @@ The algorithm is preemptive, meaning that a running process can be interrupted w
 
 To reduce starvation, the implementation uses an aging mechanism. Aging gradually improves the effective priority of processes waiting in the ready queue.
 
-Priority Scheduling uses integer arrival times, burst times, priorities, and aging intervals. Boolean and floating-point values are not accepted for these fields.
+Priority Scheduling uses integer arrival times, burst times, priorities, aging intervals, and context-switch costs. Boolean and floating-point values are not accepted for these integer fields.
 
 ## 3.2 How the Algorithm Works
 
 The implementation follows these steps:
 
-1. Receive the process list and aging interval.
+1. Receive the process list, aging interval, and optional context-switch cost.
 2. Validate the process information and scheduling parameters.
 3. Identify processes that have arrived.
 4. Calculate the effective priority of eligible waiting processes.
 5. Select the process with the highest effective priority.
-6. Execute the selected process for one simulation time unit.
-7. Increase the waiting time of other eligible processes.
-8. Recalculate effective priorities at the next scheduling decision.
-9. Preempt the running process when another process obtains a higher effective priority.
-10. Continue until all processes have completed execution.
-11. Calculate scheduling performance metrics and generate the Gantt chart.
+6. Apply context-switch overhead when required.
+7. Execute the selected process for one simulation time unit.
+8. Increase the waiting time of other eligible processes.
+9. Recalculate effective priorities at the next scheduling decision.
+10. Preempt the running process when another process obtains a higher effective priority.
+11. Continue until all processes have completed execution.
+12. Calculate scheduling performance metrics and generate the Gantt chart.
 
 ## 3.3 Aging Mechanism
 
@@ -130,11 +169,17 @@ The implementation improves a waiting process's effective priority according to 
 
 The implementation uses the following formula to calculate effective priority:
 
-effective_priority = max(0, original_priority - (waiting_time // aging_interval))
+```python
+effective_priority = max(
+    0,
+    original_priority - (waiting_time // aging_interval)
+)
+```
 
 Where:
+
 - `original_priority` is the process's initial priority.
-- `waiting_time` is the accumulated time the process has spent waiting in the ready queue.
+- `waiting_time` is the accumulated time the process has spent waiting.
 - `aging_interval` is a positive integer that determines how frequently a waiting process gains priority.
 - `//` represents integer division.
 
@@ -143,24 +188,31 @@ Where:
 1. A process gains one priority level for every complete aging interval spent waiting.
 2. A smaller numerical priority value represents a higher priority.
 3. The effective priority cannot fall below zero.
-4. Waiting time accumulates while a process is in the ready queue and is not running.
+4. Waiting time accumulates while a process is waiting and not executing.
 5. The scheduler recalculates effective priorities at each scheduling decision.
 6. This allows waiting processes to gradually gain priority and helps prevent starvation.
 
 ## 3.4 Function Definition
 
 ```python
-def priority_scheduling(processes, aging_interval):
+def priority_scheduling(
+    processes,
+    aging_interval,
+    context_switch_cost=0
+):
 ```
 
 ### Parameters
 
 - `processes`: A list of dictionaries containing process information, including an integer priority.
 - `aging_interval`: A positive integer that determines the number of waiting time units required for a process to improve its effective priority by one level.
+- `context_switch_cost`: A non-negative integer specifying the time required to switch between different processes. It defaults to `0`.
 
 ## 3.5 Implementation Details and Scheduling Rules
 
-The implementation uses integer-based simulation time. Arrival times, burst times, priorities, and aging intervals must be integers; Boolean and floating-point values are not accepted.
+The implementation uses integer-based simulation time.
+
+Arrival times, burst times, priorities, aging intervals, and context-switch costs must be integers. Boolean and floating-point values are not accepted for these fields.
 
 The scheduler reevaluates process priorities at each simulation time unit.
 
@@ -169,11 +221,28 @@ When two or more processes have equal effective priorities:
 1. The process with the earlier arrival time is preferred.
 2. If arrival times are equal, the original input order determines the selection.
 
-A process retains its accumulated waiting time when it is preempted. However, its waiting time only increases while it is waiting in the ready queue, not while it is executing.
+A process retains its accumulated waiting time when it is preempted. Its waiting time increases while it is waiting and not executing, including eligible waiting time during context-switch overhead.
+
+The process selected for dispatch retains that dispatch turn while the context switch is taking place. Newly arriving processes are considered at the next scheduling decision.
 
 These rules help ensure predictable scheduling behaviour and consistent priority calculations.
 
-## 3.6 Example Input
+## 3.6 Context-Switch Handling
+
+Priority Scheduling also uses the shared `add_context_switch()` utility from `algorithms/context_switch.py`.
+
+A context switch is recorded when the CPU changes from one process to a different process and the configured cost is greater than zero.
+
+The same rules used by Round Robin apply:
+
+- No overhead for initial dispatch.
+- No overhead when dispatching after CPU idle time.
+- No overhead when the same process continues executing.
+- No overhead when the context-switch cost is zero.
+
+Context-switch events are included in the Gantt chart using the shared event structure.
+
+## 3.7 Example Input
 
 ```python
 processes = [
@@ -191,25 +260,30 @@ processes = [
     }
 ]
 
-result = priority_scheduling(processes, 2)
+result = priority_scheduling(
+    processes,
+    aging_interval=2,
+    context_switch_cost=1
+)
 ```
 
 In this example, P1 initially has a higher priority than P2 because its priority number is smaller.
 
 However, P2's effective priority improves as it waits, allowing it to eventually receive CPU execution time.
 
-## 3.7 Advantages
+## 3.8 Advantages
 
 - Allows important processes to receive CPU attention earlier.
 - Supports preemption when a higher-priority process becomes available.
 - Aging reduces the possibility of process starvation.
 - Provides flexible scheduling based on process importance.
 
-## 3.8 Disadvantages
+## 3.9 Disadvantages
 
 - Lower-priority processes may experience longer waiting times.
 - Priority selection and recalculation introduce additional scheduling overhead.
 - The effectiveness of aging depends on the selected aging interval.
+- Context-switch overhead can increase total execution time.
 
 ---
 
@@ -241,7 +315,7 @@ The priority field is not required by Round Robin.
 
 ## 4.2 Output Structure
 
-Both algorithms return a dictionary containing the following information:
+Both algorithms return a dictionary containing:
 
 - Algorithm name.
 - Process execution details.
@@ -261,29 +335,42 @@ The process execution details include:
 - Turnaround time.
 - Response time.
 
-The Gantt chart records process execution intervals and CPU idle intervals.
+The Gantt chart records process execution intervals, CPU idle intervals, and context-switch events.
 
 An idle period is represented using the process identifier `IDLE`.
+
+A context-switch event is represented using:
+
+```python
+{
+    "pid": None,
+    "start": 5,
+    "end": 6,
+    "event": "context_switch"
+}
+```
 
 ## 4.3 Scheduling Performance Metrics
 
 ### Waiting Time
 
-The total time a process spends waiting in the ready queue.
+The total time a process spends waiting before receiving CPU execution.
 
-**Waiting Time = Turnaround Time − Burst Time**
+**Waiting Time = Turnaround Time - Burst Time**
+
+This includes applicable context-switch overhead within the process's turnaround period.
 
 ### Turnaround Time
 
 The total time from a process's arrival until its completion.
 
-**Turnaround Time = Completion Time − Arrival Time**
+**Turnaround Time = Completion Time - Arrival Time**
 
 ### Response Time
 
 The time between a process's arrival and its first CPU execution.
 
-**Response Time = First Start Time − Arrival Time**
+**Response Time = First Start Time - Arrival Time**
 
 ### Average Waiting Time
 
@@ -313,6 +400,7 @@ The implementations check for:
 - Zero, negative, or invalid burst times.
 - Invalid scheduling parameters.
 - Missing or invalid priority values in Priority Scheduling.
+- Negative or invalid context-switch costs.
 
 Invalid inputs raise a `ValueError` with an appropriate error message.
 
@@ -320,7 +408,44 @@ The implementations also preserve the original process data by working with copi
 
 ---
 
-# 6. UNIT TESTING
+# 6. SHARED CONTEXT-SWITCH UTILITY
+
+The project uses a shared context-switch utility developed by Module 3.
+
+**File:**
+
+```text
+algorithms/context_switch.py
+```
+
+**Function:**
+
+```python
+def add_context_switch(
+    timeline,
+    from_pid,
+    to_pid,
+    current_time,
+    cost
+):
+```
+
+The utility:
+
+1. Checks whether the context-switch cost is valid.
+2. Determines whether a context switch is necessary.
+3. Adds a context-switch event to the timeline when required.
+4. Returns the updated simulation time.
+
+The utility does not add overhead for initial dispatch, idle dispatch, same-process continuation, or zero context-switch cost.
+
+Both Round Robin and Priority Scheduling import and use this shared utility rather than implementing separate context-switch mechanisms.
+
+This ensures consistent context-switch event formatting and behaviour across the scheduling algorithms.
+
+---
+
+# 7. UNIT TESTING
 
 Module 2 includes automated unit tests implemented using Python's built-in `unittest` framework.
 
@@ -330,9 +455,11 @@ The test file is:
 tests/test_module2.py
 ```
 
-The tests cover the following areas:
+The current test suite contains 33 test methods.
 
-### Round Robin Tests
+## 7.1 Round Robin Tests
+
+The tests cover:
 
 - Basic Round Robin scheduling.
 - CPU idle-time handling.
@@ -345,8 +472,15 @@ The tests cover the following areas:
 - Invalid arrival times.
 - Invalid burst times.
 - Preservation of original process data.
+- Rejection of floating-point time values.
+- Context switching between processes.
+- Process arrival during a context switch.
+- Invalid context-switch cost.
+- Zero context-switch cost.
 
-### Priority Scheduling Tests
+## 7.2 Priority Scheduling Tests
+
+The tests cover:
 
 - Priority-based preemption.
 - Aging and changes in execution order.
@@ -359,8 +493,12 @@ The tests cover the following areas:
 - Invalid arrival times.
 - Invalid burst times.
 - Invalid priority values.
+- Context switching between processes.
+- Process arrival during a context switch.
+- Invalid context-switch cost.
+- Zero context-switch cost.
 
-## 6.1 Running the Tests
+## 7.3 Running the Tests
 
 Execute the following command from the project root directory:
 
@@ -368,57 +506,75 @@ Execute the following command from the project root directory:
 python -m unittest tests.test_module2 -v
 ```
 
-## 6.2 Test Results
+## 7.4 Test Results
 
-The current Module 2 test suite contains 22 test methods.
-
-The latest recorded test result was:
+The latest Module 2 test run completed successfully.
 
 ```text
-Ran 22 tests in 0.004s
+Ran 33 tests
 
 OK
 ```
 
-All 22 tests passed successfully.
+All 33 Module 2 tests passed.
 
 ---
 
-# 7. IMPLEMENTATION STATUS AND PENDING INTEGRATION
+# 8. IMPLEMENTATION STATUS AND INTEGRATION
 
-The Round Robin and Preemptive Priority Scheduling with Aging algorithms have been implemented and tested.
+The following Module 2 components have been implemented:
 
-Their source files are:
+| Component | Status |
+|---|---|
+| Round Robin Scheduling | Implemented |
+| Priority Scheduling with Aging | Implemented |
+| Input validation | Implemented |
+| Scheduling performance metrics | Implemented |
+| Gantt chart generation | Implemented |
+| Shared context-switch integration | Implemented |
+| Round Robin context-switch tests | Passed |
+| Priority context-switch tests | Passed |
+| Module 2 unit tests | 33 passed |
+| Algorithm documentation | Updated |
+
+## 8.1 Source Files
+
+The main Module 2 source files are:
 
 ```text
 algorithms/
     round_robin.py
     priority.py
+    context_switch.py
 
 tests/
     test_module2.py
 ```
 
-The implementation has been committed and pushed to the group's GitHub repository on the `module-2` branch.
+The shared `context_switch.py` utility is maintained by Module 3 and must not be independently modified by Module 2.
 
-### Pending Integration Work
+## 8.2 Remaining Project Work
 
-Context-switch overhead has not yet been integrated into the two algorithms.
+Module 2's implementation and unit tests are complete at the current module-testing stage.
 
-The group has agreed that a shared context-switch utility will be developed by Module 3 and used by all scheduling algorithms.
+The remaining project-level work includes:
 
-Once the shared utility is available, it will be integrated into Round Robin and Priority Scheduling with Aging.
-
-Full integration testing will follow after the three modules have been combined.
+- Integration testing with Modules 1 and 3.
+- Verification of compatibility across all scheduling algorithms.
+- Full-project testing.
+- Final documentation review.
+- Final GitHub integration and project submission.
 
 ---
 
-# 8. CONCLUSION
+# 9. CONCLUSION
 
 Module 2 implements two important CPU scheduling algorithms: Round Robin and Preemptive Priority Scheduling with Aging.
 
 Round Robin provides fair CPU allocation through time-sharing, while Priority Scheduling gives preference to more important processes and uses aging to reduce starvation.
 
-Both implementations follow the agreed project interface, calculate scheduling performance metrics, generate Gantt charts, validate input data, and have passed their current unit tests.
+Both implementations follow the agreed project interface, calculate scheduling performance metrics, generate Gantt charts, validate input data, and support the shared context-switch utility developed by Module 3.
 
-The remaining work involves integrating the shared context-switch utility and conducting final integration tests with the other project modules.
+The Module 2 test suite contains 33 automated tests, all of which have passed.
+
+The module is ready for full-project integration testing with the other scheduling modules.

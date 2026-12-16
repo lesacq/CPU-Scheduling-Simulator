@@ -1,39 +1,36 @@
 
-import math
-
-
-def _is_valid_number(value):
-    """Check for a finite numeric value, excluding Boolean values."""
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-    )
+from algorithms.context_switch import add_context_switch
 
 
 def _is_valid_integer(value):
-    """Check for a finite integer, excluding Boolean values."""
+    """Check for an integer, excluding Boolean values."""
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def priority_scheduling(processes, aging_interval):
+def priority_scheduling(
+    processes,
+    aging_interval,
+    context_switch_cost=0
+):
     """
     Simulate Preemptive Priority Scheduling with Aging.
 
     Smaller priority numbers represent higher priorities.
-    A waiting process improves its effective priority after
-    accumulating enough waiting time.
+    Waiting processes improve their effective priority
+    according to their accumulated waiting time.
 
     Args:
         processes: List of process dictionaries.
-        aging_interval: Integer waiting time required to improve
+        aging_interval: Waiting time required to improve
                         priority by one level.
+        context_switch_cost: Context-switch overhead.
+                             Defaults to 0.
 
     Returns:
         Dictionary containing scheduling results.
     """
 
-    # 1. Validate the process list
+    # 1. Validate process list
     if not isinstance(processes, list) or not processes:
         raise ValueError("Process list must be a non-empty list.")
 
@@ -46,14 +43,25 @@ def priority_scheduling(processes, aging_interval):
             "Aging interval must be a positive integer."
         )
 
-    # 3. Prepare independent process records
+    # 3. Validate context-switch cost
+    if (
+        not _is_valid_integer(context_switch_cost)
+        or context_switch_cost < 0
+    ):
+        raise ValueError(
+            "Context-switch cost must be a non-negative integer."
+        )
+
+    # 4. Prepare independent process records
     process_list = []
     process_ids = set()
 
     for index, process in enumerate(processes):
 
         if not isinstance(process, dict):
-            raise ValueError("Each process must be a dictionary.")
+            raise ValueError(
+                "Each process must be a dictionary."
+            )
 
         required_fields = [
             "pid",
@@ -64,7 +72,9 @@ def priority_scheduling(processes, aging_interval):
 
         for field in required_fields:
             if field not in process:
-                raise ValueError(f"Missing required field: {field}")
+                raise ValueError(
+                    f"Missing required field: {field}"
+                )
 
         pid = process["pid"]
         arrival_time = process["arrival_time"]
@@ -73,10 +83,14 @@ def priority_scheduling(processes, aging_interval):
 
         # Validate process ID
         if not isinstance(pid, str) or not pid.strip():
-            raise ValueError("Process ID must be a non-empty string.")
+            raise ValueError(
+                "Process ID must be a non-empty string."
+            )
 
         if pid in process_ids:
-            raise ValueError(f"Duplicate process ID: {pid}")
+            raise ValueError(
+                f"Duplicate process ID: {pid}"
+            )
 
         process_ids.add(pid)
 
@@ -86,7 +100,8 @@ def priority_scheduling(processes, aging_interval):
             or arrival_time < 0
         ):
             raise ValueError(
-                f"Arrival time for {pid} must be a non-negative integer."
+                f"Arrival time for {pid} must be "
+                "a non-negative integer."
             )
 
         # Validate burst time
@@ -95,7 +110,8 @@ def priority_scheduling(processes, aging_interval):
             or burst_time <= 0
         ):
             raise ValueError(
-                f"Burst time for {pid} must be a positive integer."
+                f"Burst time for {pid} must be "
+                "a positive integer."
             )
 
         # Validate priority
@@ -114,15 +130,18 @@ def priority_scheduling(processes, aging_interval):
 
         process_list.append(new_process)
 
-    # 4. Sort processes by arrival time
-    process_list.sort(key=lambda p: p["arrival_time"])
+    # 5. Sort processes by arrival time
+    process_list.sort(
+        key=lambda process: process["arrival_time"]
+    )
 
-    # 5. Initialize simulation variables
+    # 6. Initialize simulation variables
     current_time = 0
     gantt_chart = []
     completed_processes = 0
+    previous_pid = None
 
-    # 6. Main scheduling loop
+    # 7. Main scheduling loop
     while completed_processes < len(process_list):
 
         # Identify arrived and unfinished processes
@@ -156,69 +175,118 @@ def priority_scheduling(processes, aging_interval):
             })
 
             current_time = next_arrival
+            previous_pid = None
+
             continue
 
-        # 7. Calculate effective priorities
+        # 8. Calculate effective priorities
         for process in ready_queue:
 
             process["effective_priority"] = max(
                 0,
                 process["priority"]
-                - process["waiting_time"] // aging_interval
+                - (
+                    process["waiting_time"]
+                    // aging_interval
+                )
             )
 
-        # 8. Select the highest-priority process
+        # 9. Select the highest-priority process
         selected_process = min(
             ready_queue,
-            key=lambda p: (
-                p["effective_priority"],
-                p["arrival_time"],
-                p["original_index"]
+            key=lambda process: (
+                process["effective_priority"],
+                process["arrival_time"],
+                process["original_index"]
             )
         )
 
-        # 9. Increase waiting time for other ready processes
-        for process in ready_queue:
+        selected_pid = selected_process["pid"]
 
-            if process is not selected_process:
-                process["waiting_time"] += 1
+        # 10. Apply context-switch overhead
+        switch_start = current_time
 
-        # 10. Record first execution time
+        current_time = add_context_switch(
+            gantt_chart,
+            previous_pid,
+            selected_pid,
+            current_time,
+            context_switch_cost
+        )
+
+        # 11. Account for waiting during context-switch overhead.
+        # The selected process retains its dispatch turn.
+        if (
+            previous_pid is not None
+            and previous_pid != selected_pid
+            and context_switch_cost > 0
+        ):
+
+            for tick in range(context_switch_cost):
+
+                interval_start = switch_start + tick
+
+                for process in process_list:
+
+                    if (
+                        process is not selected_process
+                        and process["arrival_time"] <= interval_start
+                        and process["remaining_time"] > 0
+                    ):
+                        process["waiting_time"] += 1
+
+        # 12. Record first actual execution time
         if selected_process["start_time"] is None:
             selected_process["start_time"] = current_time
 
-        # 11. Record execution in Gantt chart
+        # 13. Record execution in Gantt chart
         if (
             gantt_chart
-            and gantt_chart[-1]["pid"] == selected_process["pid"]
+            and gantt_chart[-1].get("pid") == selected_pid
+            and gantt_chart[-1].get("event") != "context_switch"
             and gantt_chart[-1]["end"] == current_time
         ):
             gantt_chart[-1]["end"] += 1
 
         else:
             gantt_chart.append({
-                "pid": selected_process["pid"],
+                "pid": selected_pid,
                 "start": current_time,
                 "end": current_time + 1
             })
 
-        # 12. Execute for one time unit
+        # 14. Every other arrived and unfinished process
+        # accumulates one unit of waiting time during execution.
+        for process in process_list:
+
+            if (
+                process is not selected_process
+                and process["arrival_time"] <= current_time
+                and process["remaining_time"] > 0
+            ):
+                process["waiting_time"] += 1
+
+        # 15. Execute for one time unit
         selected_process["remaining_time"] -= 1
         current_time += 1
 
-        # 13. Check completion
+        # Remember the process that just executed
+        previous_pid = selected_pid
+
+        # 16. Check process completion
         if selected_process["remaining_time"] == 0:
 
             selected_process["completion_time"] = current_time
             completed_processes += 1
 
-    # 14. Calculate process performance metrics
+    # 17. Calculate process performance metrics
     results = []
 
     for process in process_list:
 
         turnaround_time = (
-            process["completion_time"] - process["arrival_time"]
+            process["completion_time"]
+            - process["arrival_time"]
         )
 
         waiting_time = (
@@ -226,7 +294,8 @@ def priority_scheduling(processes, aging_interval):
         )
 
         response_time = (
-            process["start_time"] - process["arrival_time"]
+            process["start_time"]
+            - process["arrival_time"]
         )
 
         results.append({
@@ -241,29 +310,33 @@ def priority_scheduling(processes, aging_interval):
             "response_time": response_time
         })
 
-    # 15. Restore original input order
-    results.sort(key=lambda p: p["original_index"])
+    # 18. Restore original input order
+    results.sort(
+        key=lambda process: process["original_index"]
+    )
 
-    # Remove internal tracking information
     for process in results:
         del process["original_index"]
 
-    # 16. Calculate averages
+    # 19. Calculate averages
     total_processes = len(results)
 
     average_waiting_time = sum(
-        p["waiting_time"] for p in results
+        process["waiting_time"]
+        for process in results
     ) / total_processes
 
     average_turnaround_time = sum(
-        p["turnaround_time"] for p in results
+        process["turnaround_time"]
+        for process in results
     ) / total_processes
 
     average_response_time = sum(
-        p["response_time"] for p in results
+        process["response_time"]
+        for process in results
     ) / total_processes
 
-    # 17. Return common scheduling output
+    # 20. Return common scheduling output
     return {
         "algorithm": "Priority Scheduling with Aging",
         "processes": results,

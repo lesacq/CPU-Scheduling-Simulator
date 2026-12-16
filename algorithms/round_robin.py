@@ -1,5 +1,6 @@
 
 from collections import deque
+from algorithms.context_switch import add_context_switch
 
 
 def _is_valid_integer(value):
@@ -7,13 +8,14 @@ def _is_valid_integer(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def round_robin(processes, time_quantum):
+def round_robin(processes, time_quantum, context_switch_cost=0):
     """
-    Simulate Round Robin CPU Scheduling.
+    Simulate Round Robin CPU Scheduling with context-switch support.
 
     Args:
         processes: List of process dictionaries.
         time_quantum: Positive integer time allocated per turn.
+        context_switch_cost: Non-negative integer switching overhead.
 
     Returns:
         Dictionary containing scheduling results.
@@ -23,9 +25,17 @@ def round_robin(processes, time_quantum):
     if not isinstance(processes, list) or not processes:
         raise ValueError("Process list must be a non-empty list.")
 
-    # 2. Validate the time quantum
+    # 2. Validate scheduling parameters
     if not _is_valid_integer(time_quantum) or time_quantum <= 0:
         raise ValueError("Time quantum must be a positive integer.")
+
+    if (
+        not _is_valid_integer(context_switch_cost)
+        or context_switch_cost < 0
+    ):
+        raise ValueError(
+            "Context-switch cost must be a non-negative integer."
+        )
 
     # 3. Prepare independent process records
     process_list = []
@@ -46,7 +56,6 @@ def round_robin(processes, time_quantum):
         arrival_time = process["arrival_time"]
         burst_time = process["burst_time"]
 
-        # Validate process ID
         if not isinstance(pid, str) or not pid.strip():
             raise ValueError("Process ID must be a non-empty string.")
 
@@ -55,19 +64,16 @@ def round_robin(processes, time_quantum):
 
         process_ids.add(pid)
 
-        # Validate arrival time
         if not _is_valid_integer(arrival_time) or arrival_time < 0:
             raise ValueError(
                 f"Arrival time for {pid} must be a non-negative integer."
             )
 
-        # Validate burst time
         if not _is_valid_integer(burst_time) or burst_time <= 0:
             raise ValueError(
                 f"Burst time for {pid} must be a positive integer."
             )
 
-        # Copy the process to avoid modifying the original input
         new_process = process.copy()
 
         new_process["remaining_time"] = burst_time
@@ -85,6 +91,9 @@ def round_robin(processes, time_quantum):
     current_time = 0
     next_process = 0
     gantt_chart = []
+
+    # Tracks the last process that executed before the next dispatch.
+    previous_pid = None
 
     # 6. Main scheduling loop
     while ready_queue or next_process < len(process_list):
@@ -111,16 +120,37 @@ def round_robin(processes, time_quantum):
 
                 current_time = next_arrival
 
+                # Returning from idle does not incur switching cost.
+                previous_pid = None
+
             continue
 
-        # Select the next process
+        # Select and reserve the next process before context switching.
         current_process = ready_queue.popleft()
 
-        # Record the first execution time
+        # 7. Apply context-switch overhead when required
+        current_time = add_context_switch(
+            gantt_chart,
+            previous_pid,
+            current_process["pid"],
+            current_time,
+            context_switch_cost
+        )
+
+        # Add processes that arrived during context-switch overhead.
+        # The selected process retains its dispatch turn.
+        while (
+            next_process < len(process_list)
+            and process_list[next_process]["arrival_time"] <= current_time
+        ):
+            ready_queue.append(process_list[next_process])
+            next_process += 1
+
+        # Record the first actual execution time.
         if current_process["start_time"] is None:
             current_process["start_time"] = current_time
 
-        # Determine execution duration
+        # 8. Determine execution duration
         execution_time = min(
             time_quantum,
             current_process["remaining_time"]
@@ -147,13 +177,18 @@ def round_robin(processes, time_quantum):
             ready_queue.append(process_list[next_process])
             next_process += 1
 
+        # Remember the process that just executed.
+        previous_pid = current_process["pid"]
+
         # Check whether the process has completed
         if current_process["remaining_time"] == 0:
             current_process["completion_time"] = current_time
+
         else:
+            # Return unfinished process to the back of the ready queue.
             ready_queue.append(current_process)
 
-    # 7. Calculate process performance metrics
+    # 9. Calculate process performance metrics
     results = []
 
     for process in process_list:
@@ -182,14 +217,14 @@ def round_robin(processes, time_quantum):
             "response_time": response_time
         })
 
-    # 8. Restore original input order
+    # 10. Restore original input order
     results.sort(key=lambda p: p["original_index"])
 
     # Remove internal tracking information
     for process in results:
         del process["original_index"]
 
-    # 9. Calculate average performance metrics
+    # 11. Calculate average performance metrics
     total_processes = len(results)
 
     average_waiting_time = sum(
@@ -204,7 +239,7 @@ def round_robin(processes, time_quantum):
         p["response_time"] for p in results
     ) / total_processes
 
-    # 10. Return the common scheduling output
+    # 12. Return the common scheduling output
     return {
         "algorithm": "Round Robin",
         "processes": results,
