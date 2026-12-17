@@ -165,8 +165,6 @@ def test_selected_process_keeps_turn_during_context_switch():
         if event["event"] == "execution"
     ]
 
-    # P2 was selected before P3 arrived during the switch.
-    # Therefore, P2 must execute first.
     assert executions[1]["pid"] == "P2"
     assert executions[1]["start"] == 3
 
@@ -177,12 +175,148 @@ def test_mlfq_rejects_invalid_quantums():
     ]
 
     invalid_quantums = [
-        [2.5, 4, 8],  # Float
-        [0, 4, 8],    # Zero
-        [-1, 4, 8],   # Negative number
-        [True, 4, 8], # Boolean
+        [2.5, 4, 8],
+        [0, 4, 8],
+        [-1, 4, 8],
+        [True, 4, 8],
     ]
 
     for quantums in invalid_quantums:
         with pytest.raises(ValueError):
             schedule(processes, quantums=quantums)
+
+
+# Context-switch cost validation tests
+
+@pytest.mark.parametrize("cost", [-1, 1.5, True, False, "2", None])
+def test_mlfq_rejects_invalid_context_switch_cost(cost):
+    processes = [
+        {"pid": "P1", "arrival_time": 0, "burst_time": 4}
+    ]
+
+    with pytest.raises(ValueError):
+        schedule(processes, context_switch_cost=cost)
+
+
+def test_mlfq_accepts_zero_context_switch_cost():
+    processes = [
+        {"pid": "P1", "arrival_time": 0, "burst_time": 2}
+    ]
+
+    result = schedule(processes, context_switch_cost=0)
+
+    assert result["context_switches"] == 0
+
+
+# Aging threshold validation tests
+
+@pytest.mark.parametrize(
+    "threshold",
+    [0, -1, 2.5, True, False, "10", None]
+)
+def test_mlfq_rejects_invalid_aging_threshold(threshold):
+    processes = [
+        {"pid": "P1", "arrival_time": 0, "burst_time": 4}
+    ]
+
+    with pytest.raises(ValueError):
+        schedule(processes, aging_threshold=threshold)
+
+
+def test_mlfq_accepts_positive_aging_threshold():
+    processes = [
+        {"pid": "P1", "arrival_time": 0, "burst_time": 2}
+    ]
+
+    result = schedule(
+        processes,
+        aging_threshold=5,
+        context_switch_cost=0
+    )
+
+    assert len(result["process_metrics"]) == 1
+
+
+# Process PID validation tests
+
+@pytest.mark.parametrize(
+    "pid",
+    ["", "   ", 123, 1.5, True, None, [], {}]
+)
+def test_mlfq_rejects_invalid_pid(pid):
+    processes = [
+        {"pid": pid, "arrival_time": 0, "burst_time": 4}
+    ]
+
+    with pytest.raises(ValueError):
+        schedule(processes)
+
+
+def test_mlfq_rejects_missing_pid():
+    processes = [
+        {"arrival_time": 0, "burst_time": 4}
+    ]
+
+    with pytest.raises(ValueError):
+        schedule(processes)
+
+
+# Arrival-time validation tests
+
+@pytest.mark.parametrize(
+    "arrival_time",
+    [-1, 1.5, True, False, "2", None]
+)
+def test_mlfq_rejects_invalid_arrival_time(arrival_time):
+    processes = [
+        {"pid": "P1", "arrival_time": arrival_time, "burst_time": 4}
+    ]
+
+    with pytest.raises(ValueError):
+        schedule(processes)
+
+
+# Burst-time validation tests
+
+@pytest.mark.parametrize(
+    "burst_time",
+    [0, -1, 2.5, True, False, "4", None]
+)
+def test_mlfq_rejects_invalid_burst_time(burst_time):
+    processes = [
+        {"pid": "P1", "arrival_time": 0, "burst_time": burst_time}
+    ]
+
+    with pytest.raises(ValueError):
+        schedule(processes)
+
+
+# Process structure validation tests
+
+def test_mlfq_rejects_missing_arrival_time():
+    processes = [
+        {"pid": "P1", "burst_time": 4}
+    ]
+
+    with pytest.raises(ValueError):
+        schedule(processes)
+
+
+def test_mlfq_rejects_missing_burst_time():
+    processes = [
+        {"pid": "P1", "arrival_time": 0}
+    ]
+
+    with pytest.raises(ValueError):
+        schedule(processes)
+
+
+@pytest.mark.parametrize("process", ["P1", 123, None, []])
+def test_mlfq_rejects_invalid_process_record(process):
+    with pytest.raises(ValueError):
+        schedule([process])
+
+
+def test_mlfq_rejects_invalid_process_collection():
+    with pytest.raises(ValueError):
+        schedule("not a process list")

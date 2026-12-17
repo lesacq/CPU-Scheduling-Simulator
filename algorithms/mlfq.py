@@ -20,7 +20,6 @@ def schedule(processes, **kwargs):
     aging_threshold = kwargs.get("aging_threshold", 10)
 
     # Validate configuration.
-    # Accept only positive integers (reject floats and Booleans).
     if (
         not isinstance(quantums, (list, tuple))
         or not quantums
@@ -30,11 +29,18 @@ def schedule(processes, **kwargs):
             "All queue quantums must be positive integers."
         )
 
-    if context_cost < 0:
-        raise ValueError("Context-switch cost cannot be negative.")
+    if type(context_cost) is not int or context_cost < 0:
+        raise ValueError(
+            "Context-switch cost must be a non-negative integer."
+        )
 
-    if aging_threshold <= 0:
-        raise ValueError("Aging threshold must be positive.")
+    if type(aging_threshold) is not int or aging_threshold <= 0:
+        raise ValueError(
+            "Aging threshold must be a positive integer."
+        )
+
+    if not isinstance(processes, (list, tuple)):
+        raise ValueError("Processes must be provided as a list or tuple.")
 
     if not processes:
         return {
@@ -49,29 +55,52 @@ def schedule(processes, **kwargs):
             "context_switches": 0
         }
 
-    # Create independent working copies of the processes.
+    # Validate processes and create independent working copies.
     jobs = []
     seen_pids = set()
 
     for item in processes:
-        if item["pid"] in seen_pids:
-            raise ValueError("Process IDs must be unique.")
 
-        if item["arrival_time"] < 0 or item["burst_time"] <= 0:
+        if not isinstance(item, dict):
+            raise ValueError("Each process must be a dictionary.")
+
+        required_fields = {"pid", "arrival_time", "burst_time"}
+
+        if not required_fields.issubset(item):
             raise ValueError(
-                "Arrival time must be non-negative and burst time positive."
+                "Each process must contain pid, arrival_time, and burst_time."
             )
 
-        seen_pids.add(item["pid"])
+        pid = item["pid"]
+        arrival_time = item["arrival_time"]
+        burst_time = item["burst_time"]
+
+        if not isinstance(pid, str) or not pid.strip():
+            raise ValueError("Process ID must be a non-empty string.")
+
+        if type(arrival_time) is not int or arrival_time < 0:
+            raise ValueError(
+                "Arrival time must be a non-negative integer."
+            )
+
+        if type(burst_time) is not int or burst_time <= 0:
+            raise ValueError(
+                "Burst time must be a positive integer."
+            )
+
+        if pid in seen_pids:
+            raise ValueError("Process IDs must be unique.")
+
+        seen_pids.add(pid)
 
         jobs.append({
             **item,
-            "remaining": item["burst_time"],
+            "remaining": burst_time,
             "level": 0,
             "quantum_remaining": quantums[0],
             "first_execution": None,
             "completion": None,
-            "ready_since": item["arrival_time"]
+            "ready_since": arrival_time
         })
 
     jobs.sort(key=lambda p: p["arrival_time"])
